@@ -1,0 +1,26 @@
+# 基础默认配置（可被 config.<APP_ENV>.yaml、config.local.yaml 和环境变量覆盖）
+server:
+  host: "0.0.0.0"
+  port: 8000
+  mode: "debug" # debug | test | release，对应 Gin 的 GIN_MODE
+
+database:
+  host: "localhost"
+  port: 3306
+  username: "root"
+  password: ""
+  database: "rengar_admin"
+  pool_size: 10
+  max_idle_conns: 5
+  echo: false
+
+redis:
+  host: "localhost"
+  port: 6379
+  db: 1
+  password: ""
+
+jwt:
+  secret_key: "replace_with_random_secret"
+  algorithm: "HS256"
+  expire_minutes: 60
