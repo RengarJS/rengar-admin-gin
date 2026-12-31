@@ -40,6 +40,10 @@ func (r *RedisClient) Set(ctx context.Context, key string, value string, expire 
 	return r.client.Set(ctx, key, value, expire).Err()
 }
 
+func (r *RedisClient) SetNX(ctx context.Context, key string, value string, expire time.Duration) (bool, error) {
+	return r.client.SetNX(ctx, key, value, expire).Result()
+}
+
 func (r *RedisClient) Get(ctx context.Context, key string) (string, bool, error) {
 	val, err := r.client.Get(ctx, key).Result()
 	if errors.Is(err, redis.Nil) {

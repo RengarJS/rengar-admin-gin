@@ -4,7 +4,7 @@ import "rengari-admin-gin/internal/constant"
 
 type UserAddRequest struct {
 	Username string           `json:"username" binding:"required,min=3,max=20"`
-	Password string           `json:"password" binding:"required,min=6,max=128"`
+	Password string           `json:"password" binding:"required,min=1,max=2048"`
 	Status   *constant.Status `json:"status"`
 	RoleIDs  []int            `json:"roleIds"`
 }
@@ -18,8 +18,8 @@ type UserEditRequest struct {
 
 type UserPasswordRequest struct {
 	ID              int    `json:"id" binding:"required"`
-	NewPassword     string `json:"newPassword" binding:"required,min=6,max=128"`
-	ConfirmPassword string `json:"confirmPassword" binding:"required,min=6,max=128,eqfield=NewPassword"`
+	NewPassword     string `json:"newPassword" binding:"required,min=1,max=2048"`
+	ConfirmPassword string `json:"confirmPassword" binding:"required,min=1,max=2048"`
 }
 
 type UserListPageRequest struct {

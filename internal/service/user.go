@@ -16,14 +16,16 @@ import (
 )
 
 type UserService struct {
-	db         *gorm.DB
-	jwtManager *jwtutil.Manager
+	db             *gorm.DB
+	jwtManager     *jwtutil.Manager
+	passwordCrypto *PasswordCryptoService
 }
 
-func NewUserService(db *gorm.DB, jwtManager *jwtutil.Manager) *UserService {
+func NewUserService(db *gorm.DB, jwtManager *jwtutil.Manager, passwordCrypto *PasswordCryptoService) *UserService {
 	return &UserService{
-		db:         db,
-		jwtManager: jwtManager,
+		db:             db,
+		jwtManager:     jwtManager,
+		passwordCrypto: passwordCrypto,
 	}
 }
 
@@ -33,7 +35,12 @@ func (s *UserService) Create(ctx context.Context, req *dto.UserAddRequest) (bool
 		status = *req.Status
 	}
 
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	plainPassword, err := s.passwordCrypto.DecryptPassword(ctx, req.Password, 6, 128, "密码")
+	if err != nil {
+		return false, err
+	}
+
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var count int64
 		if err := tx.Model(&model.User{}).Where("username = ?", req.Username).Count(&count).Error; err != nil {
 			return err
@@ -42,7 +49,7 @@ func (s *UserService) Create(ctx context.Context, req *dto.UserAddRequest) (bool
 			return response.BadRequest("用户名已存在")
 		}
 
-		hashed, err := password.Hash(req.Password)
+		hashed, err := password.Hash(plainPassword)
 		if err != nil {
 			return err
 		}
@@ -141,7 +148,19 @@ func (s *UserService) ChangePassword(ctx context.Context, req *dto.UserPasswordR
 		return false, err
 	}
 
-	hashed, err := password.Hash(req.NewPassword)
+	newPassword, err := s.passwordCrypto.DecryptPassword(ctx, req.NewPassword, 6, 128, "新密码")
+	if err != nil {
+		return false, err
+	}
+	confirmPassword, err := s.passwordCrypto.DecryptPassword(ctx, req.ConfirmPassword, 6, 128, "确认密码")
+	if err != nil {
+		return false, err
+	}
+	if newPassword != confirmPassword {
+		return false, response.BadRequest("两次输入的密码不一致")
+	}
+
+	hashed, err := password.Hash(newPassword)
 	if err != nil {
 		return false, err
 	}

@@ -18,6 +18,15 @@ func NewAuthHandler(authService *service.AuthService) *AuthHandler {
 	return &AuthHandler{authService: authService}
 }
 
+func (h *AuthHandler) PublicKey(c *gin.Context) {
+	res, err := h.authService.GetPublicKey(c.Request.Context())
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.Success(c, res)
+}
+
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req dto.AuthLoginRequest
 	if err := bind.JSON(c, &req); err != nil {

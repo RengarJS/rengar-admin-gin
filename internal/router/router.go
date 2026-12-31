@@ -46,8 +46,9 @@ func New(mode string, deps Dependencies) (*gin.Engine, []RouteMeta) {
 
 	// Services
 	captchaService := service.NewCaptchaService(deps.Redis)
-	authService := service.NewAuthService(deps.DB, deps.JWTManager, captchaService)
-	userService := service.NewUserService(deps.DB, deps.JWTManager)
+	passwordCryptoService := service.NewPasswordCryptoService(deps.Redis)
+	authService := service.NewAuthService(deps.DB, deps.JWTManager, captchaService, passwordCryptoService)
+	userService := service.NewUserService(deps.DB, deps.JWTManager, passwordCryptoService)
 	roleService := service.NewRoleService(deps.DB)
 	menuService := service.NewMenuService(deps.DB)
 	apiService := service.NewAPIService(deps.DB)
@@ -82,9 +83,10 @@ func New(mode string, deps Dependencies) (*gin.Engine, []RouteMeta) {
 		captchaGroup.POST("/verify", captchaHandler.Verify)
 	}
 
-	// 2. 授权（login 公开；detail/logout/password 仅校验登录态）
+	// 2. 授权（public-key/login 公开；detail/logout/password 仅校验登录态）
 	authGroup := r.Group("/auth")
 	{
+		authGroup.POST("/public-key", authHandler.PublicKey)
 		authGroup.POST("/login", authHandler.Login)
 		authAuthed := authGroup.Group("", authMW.AuthRequired())
 		{

@@ -14,6 +14,7 @@ import (
 	"rengari-admin-gin/internal/config"
 	"rengari-admin-gin/internal/database"
 	"rengari-admin-gin/internal/model"
+	rsacrypto "rengari-admin-gin/internal/pkg/crypto"
 	jwtutil "rengari-admin-gin/internal/pkg/jwt"
 
 	"github.com/gin-gonic/gin"
@@ -82,6 +83,25 @@ func TestFullAPIContractIntegration(t *testing.T) {
 
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano()%1000000)
 
+	encryptPwd := func(plain string) string {
+		t.Helper()
+		status, resp := doJSON(t, engine, "/auth/public-key", "", nil)
+		if status != http.StatusOK || resp.Code != "000000" {
+			t.Fatalf("auth/public-key failed: status=%d resp=%+v", status, resp)
+		}
+		var pkData struct {
+			PublicKey string `json:"publicKey"`
+		}
+		if err := json.Unmarshal(resp.Data, &pkData); err != nil || pkData.PublicKey == "" {
+			t.Fatalf("invalid public key data: %s", string(resp.Data))
+		}
+		cipher, err := rsacrypto.EncryptOAEP(plain, pkData.PublicKey)
+		if err != nil {
+			t.Fatalf("encrypt password failed: %v", err)
+		}
+		return cipher
+	}
+
 	// Helper: solve slider captcha via Redis stored coordinate + login
 	loginAs := func(username, pwd string) string {
 		t.Helper()
@@ -125,7 +145,7 @@ func TestFullAPIContractIntegration(t *testing.T) {
 
 		status, resp = doJSON(t, engine, "/auth/login", "", map[string]any{
 			"username":      username,
-			"password":      pwd,
+			"password":      encryptPwd(pwd),
 			"captcha_token": verData.CaptchaToken,
 		})
 		if status != http.StatusOK || resp.Code != "000000" {
@@ -223,7 +243,7 @@ func TestFullAPIContractIntegration(t *testing.T) {
 
 	status, resp = doJSON(t, engine, "/user/add", adminToken, map[string]any{
 		"username": userName,
-		"password": "user@1234",
+		"password": encryptPwd("user@1234"),
 		"status":   1,
 		"roleIds":  []int{testRole.ID},
 	})
@@ -248,8 +268,8 @@ func TestFullAPIContractIntegration(t *testing.T) {
 
 	// Self change password invalidates old token
 	status, _ = doJSON(t, engine, "/auth/password", userToken, map[string]any{
-		"oldPassword": "user@1234",
-		"newPassword": "user@5678",
+		"oldPassword": encryptPwd("user@1234"),
+		"newPassword": encryptPwd("user@5678"),
 	})
 	if status != http.StatusOK {
 		t.Fatalf("auth/password failed: %d", status)
@@ -267,7 +287,7 @@ func TestFullAPIContractIntegration(t *testing.T) {
 		{"/user/list/page", map[string]any{"current": 1, "size": 10, "username": userName}},
 		{"/user/detail", map[string]any{"id": testUser.ID}},
 		{"/user/edit", map[string]any{"id": testUser.ID, "status": 0, "roleIds": []int{testRole.ID}}},
-		{"/user/password", map[string]any{"id": testUser.ID, "newPassword": "user@9999", "confirmPassword": "user@9999"}},
+		{"/user/password", map[string]any{"id": testUser.ID, "newPassword": encryptPwd("user@9999"), "confirmPassword": encryptPwd("user@9999")}},
 		{"/user/delete", map[string]any{"id": testUser.ID}},
 	} {
 		st, rp := doJSON(t, engine, tc.path, adminToken, tc.body)

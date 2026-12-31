@@ -50,16 +50,31 @@ func TestBindSnakeAndCamelCase(t *testing.T) {
 		t.Fatalf("expected status=0, got %v", menuReq.Status)
 	}
 
-	// 3. mismatched confirmPassword fails validation
+	// 3. UserPasswordRequest binds distinct RSA-OAEP ciphertexts (equality checked post-decrypt) and rejects empty confirmPassword
 	rec3 := httptest.NewRecorder()
 	c3, _ := gin.CreateTestContext(rec3)
 	c3.Request = httptest.NewRequest(
 		http.MethodPost,
 		"/user/password",
-		bytes.NewBufferString(`{"id":1,"newPassword":"password1","confirmPassword":"password2"}`),
+		bytes.NewBufferString(`{"id":1,"new_password":"cipher1","confirm_password":"cipher2"}`),
 	)
 	var pwdReq dto.UserPasswordRequest
-	if err := JSON(c3, &pwdReq); err == nil {
-		t.Fatalf("expected validation error for mismatched passwords")
+	if err := JSON(c3, &pwdReq); err != nil {
+		t.Fatalf("expected distinct ciphertexts to bind, got error: %v", err)
+	}
+	if pwdReq.NewPassword != "cipher1" || pwdReq.ConfirmPassword != "cipher2" {
+		t.Fatalf("unexpected bound password fields: %+v", pwdReq)
+	}
+
+	rec4 := httptest.NewRecorder()
+	c4, _ := gin.CreateTestContext(rec4)
+	c4.Request = httptest.NewRequest(
+		http.MethodPost,
+		"/user/password",
+		bytes.NewBufferString(`{"id":1,"newPassword":"cipher1"}`),
+	)
+	var pwdMissingReq dto.UserPasswordRequest
+	if err := JSON(c4, &pwdMissingReq); err == nil {
+		t.Fatalf("expected validation error for missing confirmPassword")
 	}
 }

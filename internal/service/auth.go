@@ -18,14 +18,29 @@ type AuthService struct {
 	db             *gorm.DB
 	jwtManager     *jwtutil.Manager
 	captchaService *CaptchaService
+	passwordCrypto *PasswordCryptoService
 }
 
-func NewAuthService(db *gorm.DB, jwtManager *jwtutil.Manager, captchaService *CaptchaService) *AuthService {
+func NewAuthService(
+	db *gorm.DB,
+	jwtManager *jwtutil.Manager,
+	captchaService *CaptchaService,
+	passwordCrypto *PasswordCryptoService,
+) *AuthService {
 	return &AuthService{
 		db:             db,
 		jwtManager:     jwtManager,
 		captchaService: captchaService,
+		passwordCrypto: passwordCrypto,
 	}
+}
+
+func (s *AuthService) GetPublicKey(ctx context.Context) (*dto.AuthPublicKeyResponse, error) {
+	publicKey, err := s.passwordCrypto.GetPublicKey(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &dto.AuthPublicKeyResponse{PublicKey: publicKey}, nil
 }
 
 func (s *AuthService) Login(ctx context.Context, req *dto.AuthLoginRequest) (*dto.AuthLoginResponse, error) {
@@ -37,8 +52,13 @@ func (s *AuthService) Login(ctx context.Context, req *dto.AuthLoginRequest) (*dt
 		return nil, err
 	}
 
+	plainPassword, err := s.passwordCrypto.DecryptPassword(ctx, req.Password, 6, 24, "密码")
+	if err != nil {
+		return nil, err
+	}
+
 	var user model.User
-	err := s.db.WithContext(ctx).Where("username = ?", req.Username).First(&user).Error
+	err = s.db.WithContext(ctx).Where("username = ?", req.Username).First(&user).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, response.BadRequest("用户名或密码错误")
 	}
@@ -46,7 +66,7 @@ func (s *AuthService) Login(ctx context.Context, req *dto.AuthLoginRequest) (*dt
 		return nil, err
 	}
 
-	if !password.Verify(req.Password, user.Password) {
+	if !password.Verify(plainPassword, user.Password) {
 		return nil, response.BadRequest("用户名或密码错误")
 	}
 
@@ -152,11 +172,20 @@ func (s *AuthService) ChangePassword(ctx context.Context, userID int, req *dto.A
 		return false, err
 	}
 
-	if !password.Verify(req.OldPassword, user.Password) {
+	oldPassword, err := s.passwordCrypto.DecryptPassword(ctx, req.OldPassword, 6, 24, "旧密码")
+	if err != nil {
+		return false, err
+	}
+	newPassword, err := s.passwordCrypto.DecryptPassword(ctx, req.NewPassword, 6, 24, "新密码")
+	if err != nil {
+		return false, err
+	}
+
+	if !password.Verify(oldPassword, user.Password) {
 		return false, response.BadRequest("原密码错误")
 	}
 
-	hashed, err := password.Hash(req.NewPassword)
+	hashed, err := password.Hash(newPassword)
 	if err != nil {
 		return false, err
 	}

@@ -14,13 +14,14 @@ func TestRouteInventoryMatchesFastAPI(t *testing.T) {
 	}
 
 	routes := engine.Routes()
-	if len(routes) != 35 {
-		t.Fatalf("expected 35 total routes, got %d", len(routes))
+	if len(routes) != 36 {
+		t.Fatalf("expected 36 total routes, got %d", len(routes))
 	}
 
 	expectedPaths := map[string]bool{
 		"POST /captcha/generate":         true,
 		"POST /captcha/verify":           true,
+		"POST /auth/public-key":          true,
 		"POST /auth/login":               true,
 		"POST /auth/detail":              true,
 		"POST /auth/logout":              true,
