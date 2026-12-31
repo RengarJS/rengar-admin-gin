@@ -87,3 +87,11 @@ make sync-user
 # 执行 sql/rengar_admin.sql 重建表并导入初始数据（破坏性，仅限空库或确认覆盖时执行）
 make sync-data
 ```
+
+## 生产部署
+
+在项目根目录执行 `./deploy/deploy.sh root@服务器地址 22 1.0.0`，最后一个参数是 Docker 镜像标签。使用 Go、Docker Buildx 和 SSH，服务器需有 Docker、Bash、flock、curl 和 Python 3。脚本运行默认测试，交叉编译 Linux amd64 服务，上传镜像，不执行初始化或数据库迁移。
+
+目标服务器使用 shared-services 网络中的 mysql8 和 redis。首次部署前参考 `.env.example` 在服务器配置 `/opt/rengar-admin-gin/env/.env.prod`。部署只读取此文件，不覆盖服务器配置。配置文件仅允许部署用户读取，不要提交密码或 JWT 密钥。
+
+脚本先在临时回环端口验证验证码接口，再替换监听 `127.0.0.1:8000` 的 rengar-admin-python 或 rengar-admin-gin。切换期间可能短暂中断。本机或公网验证码检查失败时自动恢复原容器。首次成功切换后保留已停止的 FastAPI 容器。需要退回 FastAPI 时，在服务器执行 `docker stop rengar-admin-gin && docker start rengar-admin-python`。再次部署前先将已停止的 Gin 容器改名，避免占用服务名。

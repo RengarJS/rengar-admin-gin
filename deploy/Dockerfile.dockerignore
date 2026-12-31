@@ -1,0 +1,4 @@
+**
+!bin/server
+!configs/config.yaml
+!configs/config.prod.yaml
