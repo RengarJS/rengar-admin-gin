@@ -7,7 +7,7 @@
 - **Web 框架**: Gin (`github.com/gin-gonic/gin`)
 - **ORM**: GORM (`gorm.io/gorm` + `gorm.io/driver/mysql`)
 - **缓存与会话**: go-redis v9 (`github.com/redis/go-redis/v9`)
-- **配置管理**: Viper + godotenv（多环境 YAML + 本地覆盖 + 环境变量覆盖）
+- **配置管理**: Viper（`configs/` 多环境 YAML + 私有覆盖 + 进程环境变量覆盖）
 - **认证与安全**: `golang-jwt/jwt/v5` + `golang.org/x/crypto/bcrypt`
 
 ## 目录结构
@@ -18,11 +18,12 @@ rengari-admin-gin/
 │   ├── server/main.go          # HTTP 服务入口（支持优雅退出）
 │   └── init/main.go            # 初始化命令行工具（sync_data / sync_api / sync_user）
 ├── configs/
-│   ├── config.yaml             # 基础默认配置
-│   ├── config.dev.yaml         # 开发环境配置（127.0.0.1:8000, debug）
-│   ├── config.test.yaml        # 测试环境配置（0.0.0.0:8000, test）
-│   ├── config.prod.yaml        # 生产环境配置（0.0.0.0:8000, release）
-│   └── config.local.yaml.example # 本地敏感配置模板（复制为 config.local.yaml 使用）
+│   ├── config.yaml                  # 基础默认配置
+│   ├── config.dev.yaml              # 开发环境配置（127.0.0.1:8000, debug）
+│   ├── config.test.yaml             # 测试环境配置（0.0.0.0:8000, test）
+│   ├── config.prod.yaml             # 生产环境配置（0.0.0.0:8000, release）
+│   ├── config.local.yaml.example    # 本地开发私有配置模板（复制为 config.local.yaml 使用）
+│   └── config.prod.local.yaml.example # 生产环境私有配置模板（部署到 config.prod.local.yaml）
 ├── internal/
 │   ├── config/                 # 配置加载与环境变量覆盖
 │   ├── constant/               # Status / MenuType 枚举（API 整数 <-> MySQL ENUM 双向映射）
@@ -36,7 +37,6 @@ rengari-admin-gin/
 │   ├── router/                 # 路由注册与受控接口元数据表
 │   └── service/                # 业务逻辑层
 ├── sql/rengar_admin.sql        # 初始化表结构与基础数据脚本
-├── .env.example                # 环境变量配置模板
 └── Makefile                    # 常用开发/初始化/构建命令
 ```
 
@@ -46,9 +46,9 @@ rengari-admin-gin/
 
 1. `configs/config.yaml`
 2. `configs/config.<APP_ENV>.yaml`（`APP_ENV` 支持 `dev` / `test` / `prod`，默认 `dev`；同时兼容 FastAPI 的小写 `env`）
-3. `configs/config.local.yaml`（仅 `dev` 环境自动加载，已被 Git 忽略）
-4. `.env` / `.env.<APP_ENV>`（可选，不覆盖已设置的系统环境变量）
-5. 进程环境变量（最高优先级）
+3. `configs/config.<APP_ENV>.local.yaml`（各环境私有敏感配置，已被 Git 忽略）
+4. `configs/config.local.yaml`（仅 `dev` 环境自动加载，已被 Git 忽略）
+5. 进程环境变量（最高优先级，仅用于运行期覆盖，不加载 `.env` 文件）
 
 常用环境变量：
 
@@ -92,6 +92,6 @@ make sync-data
 
 在项目根目录执行 `./deploy/deploy.sh root@服务器地址 22 1.0.0`，最后一个参数是 Docker 镜像标签。使用 Go、Docker Buildx 和 SSH，服务器需有 Docker、Bash、flock、curl 和 Python 3。脚本运行默认测试，交叉编译 Linux amd64 服务，上传镜像，不执行初始化或数据库迁移。
 
-目标服务器使用 shared-services 网络中的 mysql8 和 redis。首次部署前参考 `.env.example` 在服务器配置 `/opt/rengar-admin-gin/env/.env.prod`。部署只读取此文件，不覆盖服务器配置。配置文件仅允许部署用户读取，不要提交密码或 JWT 密钥。
+目标服务器使用 shared-services 网络中的 mysql8 和 redis。首次部署前参考 `configs/config.prod.local.yaml.example` 在服务器配置 `/opt/rengar-admin-gin/configs/config.prod.local.yaml`（注意容器以非 root 用户 `65532` 运行，需保证容器可读该挂载文件）。部署时仅以只读方式挂载此文件，不覆盖服务器配置，不要提交密码或 JWT 密钥。
 
 脚本先在临时回环端口验证验证码接口，再替换监听 `127.0.0.1:8000` 的 rengar-admin-python 或 rengar-admin-gin。切换期间可能短暂中断。本机或公网验证码检查失败时自动恢复原容器。首次成功切换后保留已停止的 FastAPI 容器。需要退回 FastAPI 时，在服务器执行 `docker stop rengar-admin-gin && docker start rengar-admin-python`。再次部署前先将已停止的 Gin 容器改名，避免占用服务名。

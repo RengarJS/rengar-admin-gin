@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/joho/godotenv"
 	"github.com/spf13/viper"
 )
 
@@ -75,8 +74,8 @@ type JWTConfig struct {
 // Load 加载配置，优先级从低到高：
 // 1. configs/config.yaml
 // 2. configs/config.<APP_ENV>.yaml
-// 3. configs/config.local.yaml（仅 dev 环境自动加载，已被 Git 忽略）
-// 4. .env / .env.<APP_ENV>（不覆盖已存在的进程环境变量）
+// 3. configs/config.<APP_ENV>.local.yaml（各环境私有敏感配置，已被 Git 忽略）
+// 4. configs/config.local.yaml（仅 dev 环境自动加载，已被 Git 忽略）
 // 5. 进程环境变量（最高优先级，支持 Gin 风格与 FastAPI 兼容变量名）
 func Load() (*Config, error) {
 	baseDir := findProjectRoot()
@@ -93,12 +92,6 @@ func Load() (*Config, error) {
 	if appEnv != "dev" && appEnv != "test" && appEnv != "prod" {
 		return nil, fmt.Errorf("APP_ENV must be one of: dev, test, prod (got %q)", appEnv)
 	}
-
-	// 可选加载 .env.<env> 与 .env（godotenv.Load 不会覆盖已设置的系统环境变量）
-	_ = godotenv.Load(
-		filepath.Join(baseDir, fmt.Sprintf(".env.%s", appEnv)),
-		filepath.Join(baseDir, ".env"),
-	)
 
 	v := viper.New()
 	v.SetConfigType("yaml")
@@ -121,7 +114,16 @@ func Load() (*Config, error) {
 		}
 	}
 
-	// 3. dev 环境自动叠加本地私有配置（Git 忽略）
+	// 3. 按环境叠加私有敏感配置（Git 忽略，支持 dev / test / prod）
+	envLocalCfgPath := filepath.Join(baseDir, "configs", fmt.Sprintf("config.%s.local.yaml", appEnv))
+	if fileExists(envLocalCfgPath) {
+		v.SetConfigFile(envLocalCfgPath)
+		if err := v.MergeInConfig(); err != nil {
+			return nil, fmt.Errorf("merge %s: %w", envLocalCfgPath, err)
+		}
+	}
+
+	// 4. dev 环境自动叠加本地私有配置（Git 忽略）
 	if appEnv == "dev" {
 		localCfgPath := filepath.Join(baseDir, "configs", "config.local.yaml")
 		if fileExists(localCfgPath) {
