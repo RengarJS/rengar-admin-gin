@@ -73,7 +73,17 @@ make sync-data
 
 ## 生产部署
 
-在项目根目录执行 `./deploy/deploy.sh root@服务器地址 22 1.0.0`，最后一个参数是 Docker 镜像标签。使用 Go、Docker Buildx 和 SSH，服务器需有 Docker、Bash、flock、curl 和 Python 3。镜像内不包含任何配置文件，完全环境无关。
+在项目根目录支持以下两种部署方式（使用 Go、Docker Buildx 和 SSH，服务器需有 Docker、Bash、flock、curl 和 Python 3。镜像内不包含任何配置文件，完全环境无关）：
+
+1. **读取本机 `deploy` 配置（推荐）**：在被 `.gitignore` 忽略的 `configs/config.prod.yaml`（或通过 `CONFIG_FILE` / `-config` 指定的文件）中填写模板里的 `deploy` 段（`ssh_host`、`ssh_user`、`ssh_port`、`ssh_password`、`image_tag`；若使用 SSH 密钥登录可留空 `ssh_password`），然后执行：
+   ```bash
+   make deploy
+   # 或：./deploy/deploy.sh
+   # 或指定配置文件：go run ./cmd/deploy -config configs/config.local.yaml
+   ```
+   部署命令会通过临时 `SSH_ASKPASS` 文件安全传递 `ssh_password`（执行完毕自动清理），不会将密码暴露在命令行参数中。
+
+2. **直接传参**：`./deploy/deploy.sh root@服务器地址 22 1.0.0`，最后一个参数是 Docker 镜像标签。
 
 目标服务器使用 `shared-services` 网络中的 `mysql8` 和 `redis`。首次部署前参考 `configs/config.example.yaml` 在服务器创建 `/opt/rengar-admin-gin/configs/config.prod.yaml`（设置 `server.host: "0.0.0.0"`、`server.mode: "release"`、`database.host: "mysql8"`、`redis.host: "redis"` 以及真实密码和 JWT 密钥）。由于容器以非 root 用户 `65532` 运行，请确保宿主机该文件对容器可读（例如属主 `root:65532`、权限 `0640`）。部署脚本仅以只读方式挂载此文件到 `/app/configs/config.prod.yaml`，不上传或覆盖服务器配置。
 

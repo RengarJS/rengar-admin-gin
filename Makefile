@@ -1,4 +1,4 @@
-.PHONY: dev test-env prod build test sync-data sync-api sync-user
+.PHONY: dev test-env prod build deploy test sync-data sync-api sync-user
 
 dev:
 	APP_ENV=dev go run ./cmd/server
@@ -12,6 +12,9 @@ prod:
 build:
 	go build -o bin/server ./cmd/server
 	go build -o bin/init ./cmd/init
+
+deploy:
+	go run ./cmd/deploy
 
 test:
 	go test -v ./...
