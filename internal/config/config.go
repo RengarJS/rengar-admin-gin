@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"
 )
+
+const placeholderJWTSecret = "replace_with_random_secret"
 
 // Config 应用全局配置
 type Config struct {
@@ -71,16 +72,10 @@ type JWTConfig struct {
 	ExpireMinutes int    `mapstructure:"expire_minutes"`
 }
 
-// Load 加载配置，优先级从低到高：
-// 1. configs/config.yaml
-// 2. configs/config.<APP_ENV>.yaml
-// 3. configs/config.<APP_ENV>.local.yaml（各环境私有敏感配置，已被 Git 忽略）
-// 4. configs/config.local.yaml（仅 dev 环境自动加载，已被 Git 忽略）
-// 5. 进程环境变量（最高优先级，支持 Gin 风格与 FastAPI 兼容变量名）
+// Load 按单环境单文件加载配置：
+// - 若设置 CONFIG_FILE，直接加载指定路径的 YAML 文件；
+// - 否则按 APP_ENV（支持 dev / test / prod，默认 dev，兼容小写 env）加载 configs/config.<APP_ENV>.yaml。
 func Load() (*Config, error) {
-	baseDir := findProjectRoot()
-
-	// 先解析环境标识，优先标准大写 APP_ENV，兼容 FastAPI 小写 env，默认 dev
 	appEnv := strings.TrimSpace(os.Getenv("APP_ENV"))
 	if appEnv == "" {
 		appEnv = strings.TrimSpace(os.Getenv("env"))
@@ -93,45 +88,24 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("APP_ENV must be one of: dev, test, prod (got %q)", appEnv)
 	}
 
+	cfgPath := strings.TrimSpace(os.Getenv("CONFIG_FILE"))
+	if cfgPath == "" {
+		baseDir := findProjectRoot()
+		cfgPath = filepath.Join(baseDir, "configs", fmt.Sprintf("config.%s.yaml", appEnv))
+	}
+
 	v := viper.New()
 	v.SetConfigType("yaml")
-
-	// 1. 基础配置
-	baseCfgPath := filepath.Join(baseDir, "configs", "config.yaml")
-	if fileExists(baseCfgPath) {
-		v.SetConfigFile(baseCfgPath)
-		if err := v.ReadInConfig(); err != nil {
-			return nil, fmt.Errorf("read %s: %w", baseCfgPath, err)
+	v.SetConfigFile(cfgPath)
+	if err := v.ReadInConfig(); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf(
+				"config file not found: %s (hint: copy configs/config.example.yaml to configs/config.%s.yaml)",
+				cfgPath,
+				appEnv,
+			)
 		}
-	}
-
-	// 2. 按环境叠加配置
-	envCfgPath := filepath.Join(baseDir, "configs", fmt.Sprintf("config.%s.yaml", appEnv))
-	if fileExists(envCfgPath) {
-		v.SetConfigFile(envCfgPath)
-		if err := v.MergeInConfig(); err != nil {
-			return nil, fmt.Errorf("merge %s: %w", envCfgPath, err)
-		}
-	}
-
-	// 3. 按环境叠加私有敏感配置（Git 忽略，支持 dev / test / prod）
-	envLocalCfgPath := filepath.Join(baseDir, "configs", fmt.Sprintf("config.%s.local.yaml", appEnv))
-	if fileExists(envLocalCfgPath) {
-		v.SetConfigFile(envLocalCfgPath)
-		if err := v.MergeInConfig(); err != nil {
-			return nil, fmt.Errorf("merge %s: %w", envLocalCfgPath, err)
-		}
-	}
-
-	// 4. dev 环境自动叠加本地私有配置（Git 忽略）
-	if appEnv == "dev" {
-		localCfgPath := filepath.Join(baseDir, "configs", "config.local.yaml")
-		if fileExists(localCfgPath) {
-			v.SetConfigFile(localCfgPath)
-			if err := v.MergeInConfig(); err != nil {
-				return nil, fmt.Errorf("merge %s: %w", localCfgPath, err)
-			}
-		}
+		return nil, fmt.Errorf("read %s: %w", cfgPath, err)
 	}
 
 	cfg := &Config{
@@ -163,9 +137,9 @@ func Load() (*Config, error) {
 	if err := v.Unmarshal(cfg); err != nil {
 		return nil, fmt.Errorf("unmarshal config: %w", err)
 	}
-
-	// 4. 环境变量覆盖（最高优先级）
-	applyEnvOverrides(cfg)
+	if strings.TrimSpace(cfg.Server.Mode) == "" {
+		cfg.Server.Mode = defaultGinMode(appEnv)
+	}
 
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -185,69 +159,6 @@ func defaultGinMode(appEnv string) string {
 	}
 }
 
-func applyEnvOverrides(cfg *Config) {
-	if v := firstEnv("GIN_MODE"); v != "" {
-		cfg.Server.Mode = v
-	} else if cfg.Server.Mode == "" {
-		cfg.Server.Mode = defaultGinMode(cfg.Env)
-	}
-
-	if v := firstEnv("SERVER_HOST", "API_HOST"); v != "" {
-		cfg.Server.Host = v
-	}
-	if v, ok := firstEnvInt("SERVER_PORT", "API_PORT"); ok {
-		cfg.Server.Port = v
-	}
-
-	if v := firstEnv("DB_HOST"); v != "" {
-		cfg.Database.Host = v
-	}
-	if v, ok := firstEnvInt("DB_PORT"); ok {
-		cfg.Database.Port = v
-	}
-	if v := firstEnv("DB_USERNAME"); v != "" {
-		cfg.Database.Username = v
-	}
-	if v, ok := lookupFirstEnv("DB_PASSWORD"); ok {
-		cfg.Database.Password = v
-	}
-	if v := firstEnv("DB_DATABASE"); v != "" {
-		cfg.Database.Database = v
-	}
-	if v, ok := firstEnvInt("DB_POOL_SIZE"); ok {
-		cfg.Database.PoolSize = v
-	}
-	if v, ok := firstEnvInt("DB_MAX_IDLE_CONNS"); ok {
-		cfg.Database.MaxIdleConns = v
-	}
-	if v, ok := firstEnvBool("DB_ECHO"); ok {
-		cfg.Database.Echo = v
-	}
-
-	if v := firstEnv("REDIS_HOST"); v != "" {
-		cfg.Redis.Host = v
-	}
-	if v, ok := firstEnvInt("REDIS_PORT"); ok {
-		cfg.Redis.Port = v
-	}
-	if v, ok := firstEnvInt("REDIS_DB"); ok {
-		cfg.Redis.DB = v
-	}
-	if v, ok := lookupFirstEnv("REDIS_PASSWORD"); ok {
-		cfg.Redis.Password = v
-	}
-
-	if v := firstEnv("JWT_SECRET", "TOKEN_SECRET_KEY"); v != "" {
-		cfg.JWT.SecretKey = v
-	}
-	if v := firstEnv("JWT_ALGORITHM", "TOKEN_ALGORITHM"); v != "" {
-		cfg.JWT.Algorithm = strings.ToUpper(v)
-	}
-	if v, ok := firstEnvInt("JWT_EXPIRE_MINUTES", "TOKEN_EXPIRE_MINUTES"); ok {
-		cfg.JWT.ExpireMinutes = v
-	}
-}
-
 func (c *Config) Validate() error {
 	if c.Server.Port < 1 || c.Server.Port > 65535 {
 		return fmt.Errorf("invalid server port: %d", c.Server.Port)
@@ -255,7 +166,7 @@ func (c *Config) Validate() error {
 	switch c.Server.Mode {
 	case gin.DebugMode, gin.TestMode, gin.ReleaseMode:
 	default:
-		return fmt.Errorf("invalid GIN_MODE/server.mode: %q (must be debug, test, or release)", c.Server.Mode)
+		return fmt.Errorf("invalid server.mode: %q (must be debug, test, or release)", c.Server.Mode)
 	}
 	if c.Database.Host == "" || c.Database.Username == "" || c.Database.Database == "" {
 		return errors.New("database host, username, and database must be configured")
@@ -269,8 +180,8 @@ func (c *Config) Validate() error {
 	if c.Redis.Host == "" || c.Redis.Port < 1 {
 		return errors.New("redis host and port must be configured")
 	}
-	if c.JWT.SecretKey == "" {
-		return errors.New("jwt secret_key (JWT_SECRET / TOKEN_SECRET_KEY) must be configured")
+	if strings.TrimSpace(c.JWT.SecretKey) == "" || (c.Env == "prod" && c.JWT.SecretKey == placeholderJWTSecret) {
+		return errors.New("jwt.secret_key must be configured")
 	}
 	c.JWT.Algorithm = strings.ToUpper(strings.TrimSpace(c.JWT.Algorithm))
 	switch c.JWT.Algorithm {
@@ -310,44 +221,4 @@ func findProjectRoot() string {
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
-}
-
-func firstEnv(keys ...string) string {
-	for _, k := range keys {
-		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-func lookupFirstEnv(keys ...string) (string, bool) {
-	for _, k := range keys {
-		if v, ok := os.LookupEnv(k); ok {
-			return v, true
-		}
-	}
-	return "", false
-}
-
-func firstEnvInt(keys ...string) (int, bool) {
-	for _, k := range keys {
-		if raw := strings.TrimSpace(os.Getenv(k)); raw != "" {
-			if n, err := strconv.Atoi(raw); err == nil {
-				return n, true
-			}
-		}
-	}
-	return 0, false
-}
-
-func firstEnvBool(keys ...string) (bool, bool) {
-	for _, k := range keys {
-		if raw := strings.TrimSpace(os.Getenv(k)); raw != "" {
-			if b, err := strconv.ParseBool(raw); err == nil {
-				return b, true
-			}
-		}
-	}
-	return false, false
 }

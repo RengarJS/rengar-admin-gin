@@ -14,11 +14,9 @@ rengari-admin-gin
 *.out
 coverage.html
 
-# Local secrets & private config overrides
-configs/config.local.yaml
-configs/config.local.yml
-configs/config.*.local.yaml
-configs/config.*.local.yml
+# Local & environment configs (only commit template)
+/configs/*
+!/configs/config.example.yaml
 
 # OS & IDE
 .DS_Store

@@ -20,7 +20,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("❌ 加载配置失败: %v", err)
 	}
-	log.Printf("🚀 Current environment: %s (GIN_MODE=%s)", cfg.Env, cfg.Server.Mode)
+	log.Printf("🚀 Current environment: %s (server.mode=%s)", cfg.Env, cfg.Server.Mode)
 
 	db, err := database.NewMySQL(cfg.Database)
 	if err != nil {

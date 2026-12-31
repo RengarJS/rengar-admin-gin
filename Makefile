@@ -1,13 +1,13 @@
 .PHONY: dev test-env prod build test sync-data sync-api sync-user
 
 dev:
-	APP_ENV=dev GIN_MODE=debug go run ./cmd/server
+	APP_ENV=dev go run ./cmd/server
 
 test-env:
-	APP_ENV=test GIN_MODE=test go run ./cmd/server
+	APP_ENV=test go run ./cmd/server
 
 prod:
-	APP_ENV=prod GIN_MODE=release go run ./cmd/server
+	APP_ENV=prod go run ./cmd/server
 
 build:
 	go build -o bin/server ./cmd/server

@@ -17,8 +17,8 @@ exec 9>/run/lock/rengar-admin-backend.lock
 flock -n 9 || exit 1
 image=$1
 name=rengar-admin-gin
-config=/opt/rengar-admin-gin/configs/config.prod.local.yaml
-[[ -r $config ]] || { echo "缺少生产配置 $config" >&2; exit 1; }
+config=/opt/rengar-admin-gin/configs/config.prod.yaml
+[[ -r $config && -s $config ]] || { echo "缺少生产配置 $config" >&2; exit 1; }
 grep -Eq '^[[:space:]]*secret_key:[[:space:]]*["'\'']?[^[:space:]"'\'']+' "$config"
 for service in mysql8 redis; do
   [[ $(docker inspect -f '{{if index .NetworkSettings.Networks "shared-services"}}{{.State.Running}}{{end}}' "$service") == true ]]
@@ -26,7 +26,7 @@ done
 old=$name
 if ! docker inspect "$old" >/dev/null 2>&1; then old=rengar-admin-python; fi
 [[ $(docker port "$old" 8000/tcp) == 127.0.0.1:8000 ]]
-run=(docker run -d --network shared-services -v "$config:/app/configs/config.prod.local.yaml:ro" -e APP_ENV=prod -e GIN_MODE=release -e SERVER_PORT=8000 -e SERVER_HOST=0.0.0.0)
+run=(docker run -d --network shared-services --mount "type=bind,src=$config,dst=/app/configs/config.prod.yaml,readonly")
 check() {
   curl -fsS --max-time 6 -X POST "$1/captcha/generate" | python3 -c '
 import json,sys
