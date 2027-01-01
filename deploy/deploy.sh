@@ -4,12 +4,12 @@ cd "$(dirname "$0")/.."
 if [[ $# == 0 ]]; then
   exec go run ./cmd/deploy
 fi
-if [[ $# != 3 || ! $1 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9_.-]+$ || ! $2 =~ ^[0-9]+$ || ! $3 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
-  echo "用法: $0 [用户名@服务器 SSH端口 镜像版本]" >&2
+if [[ $# != 2 || ! $1 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9_.-]+$ || ! $2 =~ ^[0-9]+$ ]]; then
+  echo "用法: $0 [用户名@服务器 SSH端口]" >&2
   echo "不传参数时默认从 configs/config.prod.yaml（或 CONFIG_FILE）读取 deploy 配置。" >&2
   exit 2
 fi
-image=rengar-admin-gin:$3
+image="rengar-admin-gin:$(git rev-parse --short HEAD)"
 remote=(ssh -p "$2" "$1")
 go test ./...
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o bin/server ./cmd/server
@@ -23,7 +23,6 @@ image=$1
 name=rengar-admin-gin
 config=/opt/rengar-admin-gin/configs/config.prod.yaml
 [[ -r $config && -s $config ]] || { echo "缺少生产配置 $config" >&2; exit 1; }
-grep -Eq '^[[:space:]]*secret_key:[[:space:]]*["'\'']?[^[:space:]"'\'']+' "$config"
 for service in mysql8 redis; do
   [[ $(docker inspect -f '{{if index .NetworkSettings.Networks "shared-services"}}{{.State.Running}}{{end}}' "$service") == true ]]
 done

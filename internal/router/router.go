@@ -7,8 +7,8 @@ import (
 	"rengari-admin-gin/internal/database"
 	"rengari-admin-gin/internal/handler"
 	"rengari-admin-gin/internal/middleware"
-	jwtutil "rengari-admin-gin/internal/pkg/jwt"
 	"rengari-admin-gin/internal/pkg/response"
+	tokenutil "rengari-admin-gin/internal/pkg/token"
 	"rengari-admin-gin/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -25,9 +25,9 @@ type RouteMeta struct {
 
 // Dependencies 路由依赖集合
 type Dependencies struct {
-	DB         *gorm.DB
-	Redis      *database.RedisClient
-	JWTManager *jwtutil.Manager
+	DB           *gorm.DB
+	Redis        *database.RedisClient
+	TokenManager *tokenutil.Manager
 }
 
 // New 创建并配置 Gin Engine，同时返回受控接口列表
@@ -47,8 +47,8 @@ func New(mode string, deps Dependencies) (*gin.Engine, []RouteMeta) {
 	// Services
 	captchaService := service.NewCaptchaService(deps.Redis)
 	passwordCryptoService := service.NewPasswordCryptoService(deps.Redis)
-	authService := service.NewAuthService(deps.DB, deps.JWTManager, captchaService, passwordCryptoService)
-	userService := service.NewUserService(deps.DB, deps.JWTManager, passwordCryptoService)
+	authService := service.NewAuthService(deps.DB, deps.TokenManager, captchaService, passwordCryptoService)
+	userService := service.NewUserService(deps.DB, deps.TokenManager, passwordCryptoService)
 	roleService := service.NewRoleService(deps.DB)
 	menuService := service.NewMenuService(deps.DB)
 	apiService := service.NewAPIService(deps.DB)
@@ -62,7 +62,7 @@ func New(mode string, deps Dependencies) (*gin.Engine, []RouteMeta) {
 	apiHandler := handler.NewAPIHandler(apiService)
 
 	// Auth & RBAC middleware
-	authMW := middleware.NewAuthMiddleware(deps.DB, deps.JWTManager)
+	authMW := middleware.NewAuthMiddleware(deps.DB, deps.TokenManager)
 
 	protectedRoutes := make([]RouteMeta, 0, 32)
 	addProtected := func(g *gin.RouterGroup, method, relPath, groupName, summary string, h gin.HandlerFunc) {

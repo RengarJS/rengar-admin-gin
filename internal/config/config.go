@@ -11,15 +11,13 @@ import (
 	"github.com/spf13/viper"
 )
 
-const placeholderJWTSecret = "replace_with_random_secret"
-
 // Config 应用全局配置
 type Config struct {
 	Env      string         `mapstructure:"-"`
 	Server   ServerConfig   `mapstructure:"server"`
 	Database DatabaseConfig `mapstructure:"database"`
 	Redis    RedisConfig    `mapstructure:"redis"`
-	JWT      JWTConfig      `mapstructure:"jwt"`
+	Token    TokenConfig    `mapstructure:"token"`
 }
 
 type ServerConfig struct {
@@ -66,10 +64,8 @@ func (r RedisConfig) Addr() string {
 	return fmt.Sprintf("%s:%d", r.Host, r.Port)
 }
 
-type JWTConfig struct {
-	SecretKey     string `mapstructure:"secret_key"`
-	Algorithm     string `mapstructure:"algorithm"`
-	ExpireMinutes int    `mapstructure:"expire_minutes"`
+type TokenConfig struct {
+	ExpireMinutes int `mapstructure:"expire_minutes"`
 }
 
 // Load 按单环境单文件加载配置：
@@ -128,12 +124,14 @@ func Load() (*Config, error) {
 			Port: 6379,
 			DB:   1,
 		},
-		JWT: JWTConfig{
-			Algorithm:     "HS256",
+		Token: TokenConfig{
 			ExpireMinutes: 60,
 		},
 	}
 
+	if !v.IsSet("token.expire_minutes") && v.IsSet("jwt.expire_minutes") {
+		cfg.Token.ExpireMinutes = v.GetInt("jwt.expire_minutes")
+	}
 	if err := v.Unmarshal(cfg); err != nil {
 		return nil, fmt.Errorf("unmarshal config: %w", err)
 	}
@@ -180,17 +178,8 @@ func (c *Config) Validate() error {
 	if c.Redis.Host == "" || c.Redis.Port < 1 {
 		return errors.New("redis host and port must be configured")
 	}
-	if strings.TrimSpace(c.JWT.SecretKey) == "" || (c.Env == "prod" && c.JWT.SecretKey == placeholderJWTSecret) {
-		return errors.New("jwt.secret_key must be configured")
-	}
-	c.JWT.Algorithm = strings.ToUpper(strings.TrimSpace(c.JWT.Algorithm))
-	switch c.JWT.Algorithm {
-	case "HS256", "HS384", "HS512":
-	default:
-		return fmt.Errorf("unsupported jwt algorithm: %q (supported: HS256, HS384, HS512)", c.JWT.Algorithm)
-	}
-	if c.JWT.ExpireMinutes < 1 {
-		return fmt.Errorf("invalid jwt expire_minutes: %d", c.JWT.ExpireMinutes)
+	if c.Token.ExpireMinutes < 1 {
+		return fmt.Errorf("invalid token expire_minutes: %d", c.Token.ExpireMinutes)
 	}
 	return nil
 }

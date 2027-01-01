@@ -7,29 +7,29 @@ import (
 	"rengari-admin-gin/internal/constant"
 	"rengari-admin-gin/internal/dto"
 	"rengari-admin-gin/internal/model"
-	jwtutil "rengari-admin-gin/internal/pkg/jwt"
 	"rengari-admin-gin/internal/pkg/password"
 	"rengari-admin-gin/internal/pkg/response"
+	tokenutil "rengari-admin-gin/internal/pkg/token"
 
 	"gorm.io/gorm"
 )
 
 type AuthService struct {
 	db             *gorm.DB
-	jwtManager     *jwtutil.Manager
+	tokenManager   *tokenutil.Manager
 	captchaService *CaptchaService
 	passwordCrypto *PasswordCryptoService
 }
 
 func NewAuthService(
 	db *gorm.DB,
-	jwtManager *jwtutil.Manager,
+	tokenManager *tokenutil.Manager,
 	captchaService *CaptchaService,
 	passwordCrypto *PasswordCryptoService,
 ) *AuthService {
 	return &AuthService{
 		db:             db,
-		jwtManager:     jwtManager,
+		tokenManager:   tokenManager,
 		captchaService: captchaService,
 		passwordCrypto: passwordCrypto,
 	}
@@ -74,7 +74,7 @@ func (s *AuthService) Login(ctx context.Context, req *dto.AuthLoginRequest) (*dt
 		return nil, response.BadRequest("用户已被禁用，无法登录")
 	}
 
-	token, err := s.jwtManager.CreateToken(ctx, user.ID, user.Username)
+	token, err := s.tokenManager.CreateToken(ctx, user.ID, user.Username)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +157,7 @@ func (s *AuthService) Detail(ctx context.Context, userID int) (*dto.AuthDetailRe
 }
 
 func (s *AuthService) Logout(ctx context.Context, userID int) (bool, error) {
-	if err := s.jwtManager.InvalidateTokens(ctx, userID); err != nil {
+	if err := s.tokenManager.InvalidateTokens(ctx, userID); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -196,7 +196,7 @@ func (s *AuthService) ChangePassword(ctx context.Context, userID int, req *dto.A
 		return false, err
 	}
 
-	if err := s.jwtManager.InvalidateTokens(ctx, user.ID); err != nil {
+	if err := s.tokenManager.InvalidateTokens(ctx, user.ID); err != nil {
 		return false, err
 	}
 

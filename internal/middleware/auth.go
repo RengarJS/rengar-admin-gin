@@ -7,8 +7,8 @@ import (
 
 	"rengari-admin-gin/internal/constant"
 	"rengari-admin-gin/internal/model"
-	jwtutil "rengari-admin-gin/internal/pkg/jwt"
 	"rengari-admin-gin/internal/pkg/response"
+	tokenutil "rengari-admin-gin/internal/pkg/token"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -35,18 +35,18 @@ func GetCurrentUser(c *gin.Context) (*UserInfo, bool) {
 
 // AuthMiddleware 认证与 RBAC 鉴权中间件集合
 type AuthMiddleware struct {
-	db         *gorm.DB
-	jwtManager *jwtutil.Manager
+	db           *gorm.DB
+	tokenManager *tokenutil.Manager
 }
 
-func NewAuthMiddleware(db *gorm.DB, jwtManager *jwtutil.Manager) *AuthMiddleware {
+func NewAuthMiddleware(db *gorm.DB, tokenManager *tokenutil.Manager) *AuthMiddleware {
 	return &AuthMiddleware{
-		db:         db,
-		jwtManager: jwtManager,
+		db:           db,
+		tokenManager: tokenManager,
 	}
 }
 
-// AuthRequired 对应 FastAPI 的 get_current_user：验证 Bearer JWT、Redis 会话与用户启用状态
+// AuthRequired 对应 FastAPI 的 get_current_user：验证 Bearer Token、Redis 会话与用户启用状态
 func (m *AuthMiddleware) AuthRequired() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := strings.TrimSpace(c.GetHeader("Authorization"))
@@ -64,7 +64,7 @@ func (m *AuthMiddleware) AuthRequired() gin.HandlerFunc {
 		}
 		token := strings.TrimSpace(parts[1])
 
-		payload, err := m.jwtManager.VerifyToken(c.Request.Context(), token)
+		payload, err := m.tokenManager.VerifyToken(c.Request.Context(), token)
 		if err != nil {
 			response.Unauth(c)
 			c.Abort()

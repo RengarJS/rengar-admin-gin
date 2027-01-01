@@ -8,7 +8,7 @@ import (
 	"rengari-admin-gin/internal/config"
 	"rengari-admin-gin/internal/database"
 	"rengari-admin-gin/internal/initcmd"
-	jwtutil "rengari-admin-gin/internal/pkg/jwt"
+	tokenutil "rengari-admin-gin/internal/pkg/token"
 	"rengari-admin-gin/internal/router"
 
 	"github.com/gin-gonic/gin"
@@ -41,14 +41,11 @@ func main() {
 		}
 		redisClient := database.NewRedis(cfg.Redis)
 		defer redisClient.Close()
-		jwtManager, err := jwtutil.NewManager(cfg.JWT, redisClient)
-		if err != nil {
-			log.Fatalf("初始化 JWT 管理器失败: %v", err)
-		}
+		tokenManager := tokenutil.NewManager(cfg.Token, redisClient)
 		_, routes := router.New(gin.ReleaseMode, router.Dependencies{
-			DB:         db,
-			Redis:      redisClient,
-			JWTManager: jwtManager,
+			DB:           db,
+			Redis:        redisClient,
+			TokenManager: tokenManager,
 		})
 		if err := initcmd.SyncAPI(ctx, db, routes); err != nil {
 			log.Fatalf("sync_api 执行失败: %v", err)

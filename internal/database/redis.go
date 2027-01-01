@@ -99,3 +99,7 @@ func (r *RedisClient) SAddWithExpire(ctx context.Context, key string, expire tim
 func (r *RedisClient) SMembers(ctx context.Context, key string) ([]string, error) {
 	return r.client.SMembers(ctx, key).Result()
 }
+
+func (r *RedisClient) SIsMember(ctx context.Context, key, member string) (bool, error) {
+	return r.client.SIsMember(ctx, key, member).Result()
+}

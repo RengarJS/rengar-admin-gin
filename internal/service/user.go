@@ -7,24 +7,24 @@ import (
 	"rengari-admin-gin/internal/constant"
 	"rengari-admin-gin/internal/dto"
 	"rengari-admin-gin/internal/model"
-	jwtutil "rengari-admin-gin/internal/pkg/jwt"
 	"rengari-admin-gin/internal/pkg/page"
 	"rengari-admin-gin/internal/pkg/password"
 	"rengari-admin-gin/internal/pkg/response"
+	tokenutil "rengari-admin-gin/internal/pkg/token"
 
 	"gorm.io/gorm"
 )
 
 type UserService struct {
 	db             *gorm.DB
-	jwtManager     *jwtutil.Manager
+	tokenManager   *tokenutil.Manager
 	passwordCrypto *PasswordCryptoService
 }
 
-func NewUserService(db *gorm.DB, jwtManager *jwtutil.Manager, passwordCrypto *PasswordCryptoService) *UserService {
+func NewUserService(db *gorm.DB, tokenManager *tokenutil.Manager, passwordCrypto *PasswordCryptoService) *UserService {
 	return &UserService{
 		db:             db,
-		jwtManager:     jwtManager,
+		tokenManager:   tokenManager,
 		passwordCrypto: passwordCrypto,
 	}
 }
@@ -131,7 +131,7 @@ func (s *UserService) Update(ctx context.Context, req *dto.UserEditRequest) (boo
 	}
 
 	if shouldInvalidate {
-		if err := s.jwtManager.InvalidateTokens(ctx, req.ID); err != nil {
+		if err := s.tokenManager.InvalidateTokens(ctx, req.ID); err != nil {
 			return false, err
 		}
 	}
@@ -169,7 +169,7 @@ func (s *UserService) ChangePassword(ctx context.Context, req *dto.UserPasswordR
 		return false, err
 	}
 
-	if err := s.jwtManager.InvalidateTokens(ctx, user.ID); err != nil {
+	if err := s.tokenManager.InvalidateTokens(ctx, user.ID); err != nil {
 		return false, err
 	}
 
@@ -195,7 +195,7 @@ func (s *UserService) Remove(ctx context.Context, id int) (bool, error) {
 		return false, err
 	}
 
-	if err := s.jwtManager.InvalidateTokens(ctx, id); err != nil {
+	if err := s.tokenManager.InvalidateTokens(ctx, id); err != nil {
 		return false, err
 	}
 

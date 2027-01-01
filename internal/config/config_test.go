@@ -33,33 +33,7 @@ func TestLoadSingleFilePerEnv(t *testing.T) {
 		t.Fatalf("expected error when configs/config.prod.yaml is missing")
 	}
 
-	// 2. 生产环境使用占位密钥时拒绝启动
-	write("config.prod.yaml", `
-server:
-  host: "0.0.0.0"
-  port: 8000
-  mode: "release"
-database:
-  host: "mysql8"
-  port: 3306
-  username: "rengar_admin"
-  password: "prod_db_password"
-  database: "rengar_admin"
-redis:
-  host: "redis"
-  port: 6379
-  db: 1
-  password: "prod_redis_password"
-jwt:
-  secret_key: "replace_with_random_secret"
-  algorithm: "HS256"
-  expire_minutes: 60
-`)
-	if _, err := Load(); err == nil {
-		t.Fatalf("expected error for placeholder prod jwt.secret_key")
-	}
-
-	// 3. 生产配置合法且不受无关进程环境变量干扰
+	// 2. 生产配置合法且不受无关进程环境变量干扰
 	write("config.prod.yaml", `
 server:
   host: "0.0.0.0"
@@ -76,13 +50,10 @@ redis:
   port: 6379
   db: 1
   password: "prod_redis_password"
-jwt:
-  secret_key: "prod_jwt_secret"
-  algorithm: "HS256"
+token:
   expire_minutes: 120
 `)
 	t.Setenv("SERVER_PORT", "9999")
-	t.Setenv("JWT_SECRET", "ignored-env-secret")
 
 	cfg, err := Load()
 	if err != nil {
@@ -94,11 +65,11 @@ jwt:
 	if cfg.Database.Host != "mysql8" || cfg.Database.Password != "prod_db_password" {
 		t.Fatalf("unexpected prod database config: %+v", cfg.Database)
 	}
-	if cfg.JWT.SecretKey != "prod_jwt_secret" || cfg.JWT.ExpireMinutes != 120 {
-		t.Fatalf("unexpected prod jwt config: %+v", cfg.JWT)
+	if cfg.Token.ExpireMinutes != 120 {
+		t.Fatalf("unexpected prod token config: %+v", cfg.Token)
 	}
 
-	// 4. 默认 dev 环境加载 configs/config.dev.yaml
+	// 3. 默认 dev 环境加载 configs/config.dev.yaml
 	write("config.dev.yaml", `
 server:
   host: "127.0.0.1"
@@ -113,19 +84,17 @@ redis:
   host: "localhost"
   port: 6379
   db: 1
-jwt:
-  secret_key: "dev_jwt_secret"
 `)
 	t.Setenv("APP_ENV", "")
 	cfg, err = Load()
 	if err != nil {
 		t.Fatalf("Load dev failed: %v", err)
 	}
-	if cfg.Env != "dev" || cfg.Server.Mode != gin.DebugMode || cfg.JWT.SecretKey != "dev_jwt_secret" {
+	if cfg.Env != "dev" || cfg.Server.Mode != gin.DebugMode || cfg.Token.ExpireMinutes != 60 {
 		t.Fatalf("unexpected dev config: %+v", cfg)
 	}
 
-	// 5. 支持 CONFIG_FILE 直接指定配置文件路径
+	// 4. 支持 CONFIG_FILE 直接指定配置文件路径
 	customPath := filepath.Join(tmpDir, "custom.yaml")
 	if err := os.WriteFile(customPath, []byte(`
 server:
@@ -139,8 +108,6 @@ redis:
   host: "127.0.0.1"
   port: 6379
   db: 2
-jwt:
-  secret_key: "custom_secret"
 `), 0o600); err != nil {
 		t.Fatalf("write custom.yaml: %v", err)
 	}
@@ -149,7 +116,7 @@ jwt:
 	if err != nil {
 		t.Fatalf("Load via CONFIG_FILE failed: %v", err)
 	}
-	if cfg.Server.Port != 8123 || cfg.Redis.DB != 2 || cfg.JWT.SecretKey != "custom_secret" {
+	if cfg.Server.Port != 8123 || cfg.Redis.DB != 2 || cfg.Token.ExpireMinutes != 60 {
 		t.Fatalf("unexpected custom config: %+v", cfg)
 	}
 }

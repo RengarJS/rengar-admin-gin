@@ -63,7 +63,7 @@ func run(cfgFile string) error {
 		)
 	}
 
-	cmd := exec.Command("bash", script, target, port, deployCfg.ImageTag)
+	cmd := exec.Command("bash", script, target, port)
 	cmd.Dir = root
 	cmd.Env = env
 	cmd.Stdin = os.Stdin

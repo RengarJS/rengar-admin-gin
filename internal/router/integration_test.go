@@ -15,7 +15,7 @@ import (
 	"rengari-admin-gin/internal/database"
 	"rengari-admin-gin/internal/model"
 	rsacrypto "rengari-admin-gin/internal/pkg/crypto"
-	jwtutil "rengari-admin-gin/internal/pkg/jwt"
+	tokenutil "rengari-admin-gin/internal/pkg/token"
 
 	"github.com/gin-gonic/gin"
 )
@@ -70,15 +70,12 @@ func TestFullAPIContractIntegration(t *testing.T) {
 	if err := redisClient.Ping(ctx); err != nil {
 		t.Fatalf("ping redis: %v", err)
 	}
-	jwtManager, err := jwtutil.NewManager(cfg.JWT, redisClient)
-	if err != nil {
-		t.Fatalf("new jwt manager: %v", err)
-	}
+	tokenManager := tokenutil.NewManager(cfg.Token, redisClient)
 
 	engine, _ := New(gin.TestMode, Dependencies{
-		DB:         db,
-		Redis:      redisClient,
-		JWTManager: jwtManager,
+		DB:           db,
+		Redis:        redisClient,
+		TokenManager: tokenManager,
 	})
 
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano()%1000000)
@@ -235,7 +232,7 @@ func TestFullAPIContractIntegration(t *testing.T) {
 	t.Cleanup(func() {
 		var u model.User
 		if db.Where("username = ?", userName).First(&u).Error == nil {
-			_ = jwtManager.InvalidateTokens(ctx, u.ID)
+			_ = tokenManager.InvalidateTokens(ctx, u.ID)
 			db.Where("user_id = ?", u.ID).Delete(&model.UserRole{})
 			db.Delete(&u)
 		}

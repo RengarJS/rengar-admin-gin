@@ -49,7 +49,6 @@ deploy:
   ssh_host: "replace_with_server_host"
   ssh_user: "root"
   ssh_port: 22
-  image_tag: "1.0.0"
 `,
 		"placeholder password": `
 deploy:
@@ -57,28 +56,18 @@ deploy:
   ssh_user: "root"
   ssh_port: 22
   ssh_password: "replace_with_ssh_password"
-  image_tag: "1.0.0"
-`,
-		"placeholder image_tag": `
-deploy:
-  ssh_host: "203.0.113.10"
-  ssh_user: "root"
-  ssh_port: 22
-  image_tag: "replace_with_image_tag"
 `,
 		"invalid port zero": `
 deploy:
   ssh_host: "203.0.113.10"
   ssh_user: "root"
   ssh_port: 0
-  image_tag: "1.0.0"
 `,
 		"invalid port high": `
 deploy:
   ssh_host: "203.0.113.10"
   ssh_user: "root"
   ssh_port: 70000
-  image_tag: "1.0.0"
 `,
 	} {
 		p := write("invalid.yaml", body)
@@ -87,20 +76,19 @@ deploy:
 		}
 	}
 
-	// 4. 完整合法配置（不依赖 server/database/redis/jwt 校验）
+	// 4. 完整合法配置（不依赖 server/database/redis/token 校验）
 	write("config.prod.yaml", `
 deploy:
   ssh_host: "203.0.113.10"
   ssh_user: "root"
   ssh_port: 2222
   ssh_password: "example-secret-password"
-  image_tag: "664a84d"
 `)
 	cfg, err := LoadDeployConfig("")
 	if err != nil {
 		t.Fatalf("LoadDeployConfig failed: %v", err)
 	}
-	if cfg.SSHHost != "203.0.113.10" || cfg.SSHUser != "root" || cfg.SSHPort != 2222 || cfg.SSHPassword != "example-secret-password" || cfg.ImageTag != "664a84d" {
+	if cfg.SSHHost != "203.0.113.10" || cfg.SSHUser != "root" || cfg.SSHPort != 2222 || cfg.SSHPassword != "example-secret-password" {
 		t.Fatalf("unexpected deploy config: %+v", cfg)
 	}
 
@@ -109,7 +97,6 @@ deploy:
 deploy:
   ssh_host: "example.com"
   ssh_user: "deployer"
-  image_tag: "1.0.0"
 `)
 	t.Setenv("CONFIG_FILE", custom)
 	cfg, err = LoadDeployConfig("")
